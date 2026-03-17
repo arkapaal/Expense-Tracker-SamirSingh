@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Monthly Analysis — ExpenseIQ{% endblock %}
+{% block content %}
+
+<!-- Header + nav -->
+<div class="analysis-header">
+  <div class="analysis-title-block">
+    <div class="analysis-tabs">
+      <a href="{{ url_for('expenses.monthly') }}" class="atab active">📅 Monthly</a>
+      <a href="{{ url_for('expenses.weekly') }}"  class="atab">📆 Weekly</a>
+    </div>
+    <h2>{{ month_name }} {{ year }}</h2>
+  </div>
+  <div class="month-nav">
+    <a href="{{ url_for('expenses.monthly', year=prev_year, month=prev_month) }}" class="mnav-btn">← Prev</a>
+    {% if year != today.year or month != today.month %}
+    <a href="{{ url_for('expenses.monthly') }}" class="mnav-today">Today</a>
+    {% endif %}
+    <a href="{{ url_for('expenses.monthly', year=next_year, month=next_month) }}" class="mnav-btn">Next →</a>
+  </div>
+</div>
+
+<!-- KPI row -->
+<div class="analysis-kpi-grid">
+  <div class="kpi-card c-purple">
+    <div class="kpi-icon">💸</div>
+    <div class="kpi-label">Total Spent</div>
+    <div class="kpi-value">₹{{ "%.2f"|format(month_total) }}</div>
+    <div class="kpi-sub {% if pct_change > 0 %}up{% elif pct_change < 0 %}down{% endif %}">
+      {% if pct_change > 0 %}▲ +{{ pct_change }}%{% elif pct_change < 0 %}▼ {{ pct_change }}%{% else %}— same{% endif %} vs last month
+    </div>
+  </div>
+  <div class="kpi-card c-cyan">
+    <div class="kpi-icon">🧾</div>
+    <div class="kpi-label">Transactions</div>
+    <div class="kpi-value">{{ month_count }}</div>
+    <div class="kpi-sub">this month</div>
+  </div>
+  <div class="kpi-card c-green">
+    <div class="kpi-icon">📊</div>
+    <div class="kpi-label">Avg / Day</div>
+    <div class="kpi-value">₹{{ "%.2f"|format(avg_per_day) }}</div>
+    <div class="kpi-sub">daily average</div>
+  </div>
+  <div class="kpi-card c-pink">
+    <div class="kpi-icon">🏆</div>
+    <div class="kpi-label">Top Category</div>
+    <div class="kpi-value kpi-cat">{{ top_category }}</div>
+    <div class="kpi-sub">₹{{ "%.2f"|format(top_category_amt) }}</div>
+  </div>
+</div>
+
+<!-- Charts -->
+<div class="analysis-grid-2">
+  <!-- Daily bar -->
+  <div class="analysis-chart-card span-2">
+    <div class="ac-label">Daily Spending — {{ month_name }} {{ year }}</div>
+    <canvas id="dailyChart" height="90"></canvas>
+  </div>
+
+  <!-- Week breakdown -->
+  <div class="analysis-chart-card">
+    <div class="ac-label">Week-by-Week Breakdown</div>
+    <canvas id="weekBreakChart" height="220"></canvas>
+  </div>
+
+  <!-- Category pie -->
+  <div class="analysis-chart-card">
+    <div class="ac-label">Category Split</div>
+    <canvas id="catPieChart" height="220"></canvas>
+  </div>
+
+  <!-- Year trend -->
+  <div class="analysis-chart-card span-2">
+    <div class="ac-label">{{ year }} — Full Year Trend</div>
+    <canvas id="yearTrendChart" height="90"></canvas>
+  </div>
+</div>
+
+<!-- Category detail table -->
+<div class="analysis-card">
+  <div class="ac-label" style="margin-bottom:1rem">Category Breakdown</div>
+  {% set cat_list = cat_labels|tojson|fromjson %}
+  {% set amt_list = cat_amounts|tojson|fromjson %}
+  {% if cat_list %}
+  <div class="cat-breakdown-list">
+    {% for i in range(cat_list|length) %}
+    {% set pct = (amt_list[i] / month_total * 100)|round(1) if month_total > 0 else 0 %}
+    <div class="cat-row">
+      <div class="cat-name">{{ cat_list[i] }}</div>
+      <div class="cat-bar-wrap"><div class="cat-bar" style="width:{{ pct }}%"></div></div>
+      <div class="cat-pct">{{ pct }}%</div>
+      <div class="cat-amt">₹{{ "%.2f"|format(amt_list[i]) }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">No expenses this month.</div>
+  {% endif %}
+</div>
+
+<!-- Transactions table -->
+<div class="analysis-card">
+  <div class="ac-label" style="margin-bottom:1rem">All Transactions — {{ month_name }} {{ year }} ({{ expenses_list|length }})</div>
+  {% if expenses_list %}
+  <table class="expense-table">
+    <thead><tr><th>Date</th><th>Title</th><th>Category</th><th>Amount</th></tr></thead>
+    <tbody>
+      {% for e in expenses_list %}
+      <tr>
+        <td>{{ e.date.strftime('%d %b') }}</td>
+        <td>{{ e.title }}{% if e.description %}<br><small class="desc">{{ e.description }}</small>{% endif %}</td>
+        <td><span class="badge">{{ e.category }}</span></td>
+        <td class="amount">₹{{ "%.2f"|format(e.amount) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">No transactions this month. <a href="{{ url_for('expenses.add') }}">Add one!</a></div>
+  {% endif %}
+</div>
+
+<script>
+/* eslint-disable */
+// @ts-nocheck
+const NEON=['#b400ff','#00fff7','#00ff88','#ff2d6b','#ffea00','#ff6d00','#00b4ff','#ff00c8','#a3ff00','#ff4400'];
+const G={color:'rgba(255,255,255,0.04)'}, T={color:'#555'};
+Chart.defaults.color='#666'; Chart.defaults.font.family='DM Sans';
+const tip=(bc,tc)=>({backgroundColor:'#0a0a0a',borderColor:bc,borderWidth:1,titleColor:tc,bodyColor:'#ccc',callbacks:{label:c=>` ₹${(c.parsed.y??c.parsed).toFixed(2)}`}});
+
+// Daily bar
+new Chart(document.getElementById('dailyChart'),{
+  type:'bar',
+  data:{labels:{{ daily_labels|safe }},datasets:[{data:{{ daily_amounts|safe }},
+    backgroundColor:'rgba(180,0,255,0.2)',borderColor:'#b400ff',borderWidth:1.5,borderRadius:4,
+    hoverBackgroundColor:'rgba(180,0,255,0.5)'}]},
+  options:{responsive:true,plugins:{legend:{display:false},tooltip:tip('#b400ff','#b400ff')},
+    scales:{y:{beginAtZero:true,grid:G,ticks:T},x:{grid:{display:false},ticks:T}}}
+});
+
+// Week breakdown
+new Chart(document.getElementById('weekBreakChart'),{
+  type:'bar',
+  data:{labels:{{ week_labels|safe }},datasets:[{data:{{ week_amounts|safe }},
+    backgroundColor:NEON.slice(0,10).map(c=>c+'55'),borderColor:NEON,borderWidth:2,borderRadius:6}]},
+  options:{responsive:true,plugins:{legend:{display:false},tooltip:tip('#00fff7','#00fff7')},
+    scales:{y:{beginAtZero:true,grid:G,ticks:T},x:{grid:{display:false},ticks:T}}}
+});
+
+// Category pie
+const cl={{ cat_labels|safe }};
+new Chart(document.getElementById('catPieChart'),{
+  type:'doughnut',
+  data:{labels:cl,datasets:[{data:{{ cat_amounts|safe }},
+    backgroundColor:NEON.slice(0,cl.length).map(c=>c+'99'),
+    borderColor:NEON.slice(0,cl.length),borderWidth:2,hoverOffset:10}]},
+  options:{cutout:'60%',responsive:true,plugins:{legend:{position:'right',labels:{color:'#888',font:{size:11}}},
+    tooltip:{backgroundColor:'#0a0a0a',borderColor:'#ff2d6b',borderWidth:1,callbacks:{label:c=>` ₹${c.parsed.toFixed(2)}`}}}}
+});
+
+// Year trend line
+new Chart(document.getElementById('yearTrendChart'),{
+  type:'line',
+  data:{labels:{{ trend_labels|safe }},datasets:[{data:{{ trend_amounts|safe }},
+    borderColor:'#00ff88',backgroundColor:'rgba(0,255,136,0.07)',
+    borderWidth:2.5,pointBackgroundColor:'#00ff88',pointRadius:5,tension:0.4,fill:true}]},
+  options:{responsive:true,plugins:{legend:{display:false},tooltip:tip('#00ff88','#00ff88')},
+    scales:{y:{beginAtZero:true,grid:G,ticks:T},x:{grid:{display:false},ticks:T}}}
+});
+</script>
+{% endblock %}

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}ExpenseIQ{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+{% if current_user.is_authenticated %}
+<nav class="navbar">
+  <a href="{{ url_for('expenses.dashboard') }}" class="brand">Expense<span>IQ</span></a>
+  <div class="nav-links">
+    <a href="{{ url_for('expenses.dashboard') }}" class="{% if request.endpoint == 'expenses.dashboard' %}active{% endif %}">Dashboard</a>
+    <a href="{{ url_for('expenses.add') }}" class="{% if request.endpoint == 'expenses.add' %}active{% endif %}">+ Add</a>
+    <a href="{{ url_for('expenses.history') }}" class="{% if request.endpoint == 'expenses.history' %}active{% endif %}">History</a>
+    <div class="user-pill">
+      <span>{{ current_user.username }}</span>
+      <a href="{{ url_for('auth.logout') }}" class="logout-btn">Logout</a>
+    </div>
+  </div>
+</nav>
+{% endif %}
+
+<main class="main-content">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="alerts">
+        {% for cat, msg in messages %}
+          <div class="alert alert-{{ cat }}">{{ msg }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+</main>
+
+</body>
+</html>

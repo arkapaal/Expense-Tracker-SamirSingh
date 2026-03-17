@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — ExpenseIQ{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h2>{{ title }}</h2>
+</div>
+<div class="form-card">
+  <form method="POST">
+    {{ form.hidden_tag() }}
+    <div class="form-row">
+      <div class="form-group">
+        {{ form.title.label }}
+        {{ form.title(placeholder="e.g. Lunch at Café") }}
+        {% for e in form.title.errors %}<span class="field-error">{{ e }}</span>{% endfor %}
+      </div>
+      <div class="form-group">
+        {{ form.amount.label }}
+        {{ form.amount(placeholder="0.00") }}
+        {% for e in form.amount.errors %}<span class="field-error">{{ e }}</span>{% endfor %}
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        {{ form.category.label }}
+        {{ form.category() }}
+        {% for e in form.category.errors %}<span class="field-error">{{ e }}</span>{% endfor %}
+      </div>
+      <div class="form-group">
+        {{ form.date.label }}
+        {{ form.date() }}
+        {% for e in form.date.errors %}<span class="field-error">{{ e }}</span>{% endfor %}
+      </div>
+    </div>
+    <div class="form-group">
+      {{ form.description.label }}
+      {{ form.description(placeholder="Optional notes...") }}
+    </div>
+    <div class="form-actions">
+      <a href="{{ url_for('expenses.history') }}" class="btn-ghost">Cancel</a>
+      <button type="submit" class="btn-primary">{{ form.submit.label.text }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

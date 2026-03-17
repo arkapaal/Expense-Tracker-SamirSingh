@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% block title %}Weekly Analysis — ExpenseIQ{% endblock %}
+{% block content %}
+
+<!-- Header + nav -->
+<div class="analysis-header">
+  <div class="analysis-title-block">
+    <div class="analysis-tabs">
+      <a href="{{ url_for('expenses.monthly') }}" class="atab">📅 Monthly</a>
+      <a href="{{ url_for('expenses.weekly') }}"  class="atab active">📆 Weekly</a>
+    </div>
+    <h2>{{ week_start.strftime('%d %b') }} — {{ week_end.strftime('%d %b %Y') }}</h2>
+  </div>
+  <div class="month-nav">
+    <a href="{{ url_for('expenses.weekly', offset=prev_offset) }}" class="mnav-btn">← Prev</a>
+    {% if offset > 0 %}
+    <a href="{{ url_for('expenses.weekly') }}" class="mnav-today">This Week</a>
+    {% endif %}
+    {% if offset > 0 %}
+    <a href="{{ url_for('expenses.weekly', offset=next_offset) }}" class="mnav-btn">Next →</a>
+    {% endif %}
+  </div>
+</div>
+
+<!-- KPI row -->
+<div class="analysis-kpi-grid">
+  <div class="kpi-card c-purple">
+    <div class="kpi-icon">💸</div>
+    <div class="kpi-label">Total Spent</div>
+    <div class="kpi-value">₹{{ "%.2f"|format(week_total) }}</div>
+    <div class="kpi-sub {% if pct_change > 0 %}up{% elif pct_change < 0 %}down{% endif %}">
+      {% if pct_change > 0 %}▲ +{{ pct_change }}%{% elif pct_change < 0 %}▼ {{ pct_change }}%{% else %}— same{% endif %} vs last week
+    </div>
+  </div>
+  <div class="kpi-card c-cyan">
+    <div class="kpi-icon">🧾</div>
+    <div class="kpi-label">Transactions</div>
+    <div class="kpi-value">{{ week_count }}</div>
+    <div class="kpi-sub">this week</div>
+  </div>
+  <div class="kpi-card c-green">
+    <div class="kpi-icon">📊</div>
+    <div class="kpi-label">Avg / Day</div>
+    <div class="kpi-value">₹{{ "%.2f"|format(avg_per_day) }}</div>
+    <div class="kpi-sub">daily average</div>
+  </div>
+  <div class="kpi-card c-pink">
+    <div class="kpi-icon">🏆</div>
+    <div class="kpi-label">Top Category</div>
+    <div class="kpi-value kpi-cat">{{ top_category }}</div>
+    <div class="kpi-sub">₹{{ "%.2f"|format(top_category_amt) }}</div>
+  </div>
+</div>
+
+<!-- Charts -->
+<div class="analysis-grid-2">
+
+  <!-- Day-by-day bar (this week) -->
+  <div class="analysis-chart-card span-2">
+    <div class="ac-label">Day-by-Day Spending This Week</div>
+    <canvas id="dayChart" height="90"></canvas>
+  </div>
+
+  <!-- Category pie -->
+  <div class="analysis-chart-card">
+    <div class="ac-label">Category Split This Week</div>
+    <canvas id="catChart" height="230"></canvas>
+  </div>
+
+  <!-- 8-week trend -->
+  <div class="analysis-chart-card">
+    <div class="ac-label">8-Week Spending Trend</div>
+    <canvas id="w8Chart" height="230"></canvas>
+  </div>
+
+  <!-- Day-of-week pattern (all time) -->
+  <div class="analysis-chart-card span-2">
+    <div class="ac-label">Spending by Day of Week (All Time)</div>
+    <canvas id="dowChart" height="90"></canvas>
+  </div>
+
+</div>
+
+<!-- Category breakdown bars -->
+<div class="analysis-card">
+  <div class="ac-label" style="margin-bottom:1rem">Category Breakdown This Week</div>
+  {% set cat_list = cat_labels|tojson|fromjson %}
+  {% set amt_list = cat_amounts|tojson|fromjson %}
+  {% if cat_list %}
+  <div class="cat-breakdown-list">
+    {% for i in range(cat_list|length) %}
+    {% set pct = (amt_list[i] / week_total * 100)|round(1) if week_total > 0 else 0 %}
+    <div class="cat-row">
+      <div class="cat-name">{{ cat_list[i] }}</div>
+      <div class="cat-bar-wrap"><div class="cat-bar" style="width:{{ pct }}%"></div></div>
+      <div class="cat-pct">{{ pct }}%</div>
+      <div class="cat-amt">₹{{ "%.2f"|format(amt_list[i]) }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">No expenses this week.</div>
+  {% endif %}
+</div>
+
+<!-- Transactions this week -->
+<div class="analysis-card">
+  <div class="ac-label" style="margin-bottom:1rem">Transactions This Week ({{ expenses_list|length }})</div>
+  {% if expenses_list %}
+  <table class="expense-table">
+    <thead><tr><th>Date</th><th>Title</th><th>Category</th><th>Amount</th></tr></thead>
+    <tbody>
+      {% for e in expenses_list %}
+      <tr>
+        <td>{{ e.date.strftime('%a, %d %b') }}</td>
+        <td>{{ e.title }}{% if e.description %}<br><small class="desc">{{ e.description }}</small>{% endif %}</td>
+        <td><span class="badge">{{ e.category }}</span></td>
+        <td class="amount">₹{{ "%.2f"|format(e.amount) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">No transactions this week. <a href="{{ url_for('expenses.add') }}">Add one!</a></div>
+  {% endif %}
+</div>
+
+<script>
+/* eslint-disable */
+// @ts-nocheck
+const NEON=['#b400ff','#00fff7','#00ff88','#ff2d6b','#ffea00','#ff6d00','#00b4ff','#ff00c8','#a3ff00','#ff4400'];
+const G={color:'rgba(255,255,255,0.04)'}, T={color:'#555'};
+Chart.defaults.color='#666'; Chart.defaults.font.family='DM Sans';
+const tip=(bc,tc)=>({backgroundColor:'#0a0a0a',borderColor:bc,borderWidth:1,titleColor:tc,bodyColor:'#ccc',callbacks:{label:c=>` ₹${(c.parsed.y??c.parsed).toFixed(2)}`}});
+
+// Day-by-day bar
+const dayAmts={{ day_amounts|safe }};
+new Chart(document.getElementById('dayChart'),{
+  type:'bar',
+  data:{labels:{{ day_labels|safe }},datasets:[{data:dayAmts,
+    backgroundColor:dayAmts.map((_,i)=>NEON[i]+'55'),
+    borderColor:dayAmts.map((_,i)=>NEON[i]),
+    borderWidth:2,borderRadius:6}]},
+  options:{responsive:true,plugins:{legend:{display:false},tooltip:tip('#b400ff','#b400ff')},
+    scales:{y:{beginAtZero:true,grid:G,ticks:T},x:{grid:{display:false},ticks:T}}}
+});
+
+// Category doughnut
+const cl={{ cat_labels|safe }};
+new Chart(document.getElementById('catChart'),{
+  type:'doughnut',
+  data:{labels:cl,datasets:[{data:{{ cat_amounts|safe }},
+    backgroundColor:NEON.slice(0,cl.length).map(c=>c+'99'),
+    borderColor:NEON.slice(0,cl.length),borderWidth:2,hoverOffset:10}]},
+  options:{cutout:'60%',responsive:true,plugins:{legend:{position:'right',labels:{color:'#888',font:{size:11}}},
+    tooltip:{backgroundColor:'#0a0a0a',borderColor:'#ff2d6b',borderWidth:1,callbacks:{label:c=>` ₹${c.parsed.toFixed(2)}`}}}}
+});
+
+// 8-week trend
+new Chart(document.getElementById('w8Chart'),{
+  type:'line',
+  data:{labels:{{ w8_labels|safe }},datasets:[{data:{{ w8_amounts|safe }},
+    borderColor:'#00fff7',backgroundColor:'rgba(0,255,247,0.07)',
+    borderWidth:2.5,pointBackgroundColor:'#00fff7',pointRadius:5,tension:0.4,fill:true}]},
+  options:{responsive:true,plugins:{legend:{display:false},tooltip:tip('#00fff7','#00fff7')},
+    scales:{y:{beginAtZero:true,grid:G,ticks:T},x:{grid:{display:false},ticks:T}}}
+});
+
+// Day-of-week pattern
+const dowA={{ dow_amounts|safe }};
+new Chart(document.getElementById('dowChart'),{
+  type:'bar',
+  data:{labels:{{ dow_labels|safe }},datasets:[{data:dowA,
+    backgroundColor:dowA.map((_,i)=>NEON[i]+'44'),
+    borderColor:dowA.map((_,i)=>NEON[i]),
+    borderWidth:2,borderRadius:6}]},
+  options:{responsive:true,plugins:{legend:{display:false},tooltip:tip('#ffea00','#ffea00')},
+    scales:{y:{beginAtZero:true,grid:G,ticks:T},x:{grid:{display:false},ticks:T}}}
+});
+</script>
+{% endblock %}

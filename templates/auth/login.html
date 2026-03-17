@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Sign In — ExpenseIQ{% endblock %}
+{% block content %}
+<div class="auth-container">
+  <div class="auth-card">
+    <div class="auth-header">
+      <h1 class="brand-big">Expense<span>IQ</span></h1>
+      <p>Track your money, own your future.</p>
+    </div>
+    <form method="POST">
+      {{ form.hidden_tag() }}
+      <div class="form-group">
+        {{ form.email.label }}
+        {{ form.email(placeholder="you@email.com") }}
+        {% for e in form.email.errors %}<span class="field-error">{{ e }}</span>{% endfor %}
+      </div>
+      <div class="form-group">
+        {{ form.password.label }}
+        {{ form.password(placeholder="••••••••") }}
+        {% for e in form.password.errors %}<span class="field-error">{{ e }}</span>{% endfor %}
+      </div>
+      <button type="submit" class="btn-primary full">Sign In</button>
+    </form>
+    <p class="auth-switch">No account? <a href="{{ url_for('auth.register') }}">Create one</a></p>
+  </div>
+</div>
+{% endblock %}

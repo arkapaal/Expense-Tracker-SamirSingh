@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — ExpenseIQ{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h2>Dashboard</h2>
+  <a href="{{ url_for('expenses.add') }}" class="btn-primary">+ Add Expense</a>
+</div>
+
+<!-- Stats Cards -->
+<div class="stats-grid">
+  <div class="stat-card neon-purple">
+    <div class="stat-icon">💸</div>
+    <div class="stat-label">This Month</div>
+    <div class="stat-value">₹{{ "%.2f"|format(total_month) }}</div>
+  </div>
+  <div class="stat-card neon-cyan">
+    <div class="stat-icon">📅</div>
+    <div class="stat-label">Today</div>
+    <div class="stat-value">₹{{ "%.2f"|format(total_today) }}</div>
+  </div>
+  <div class="stat-card neon-green">
+    <div class="stat-icon">🏦</div>
+    <div class="stat-label">Total Spent</div>
+    <div class="stat-value">₹{{ "%.2f"|format(total_all) }}</div>
+  </div>
+  <div class="stat-card neon-pink">
+    <div class="stat-icon">🧾</div>
+    <div class="stat-label">Transactions</div>
+    <div class="stat-value">{{ expense_count }}</div>
+  </div>
+</div>
+
+<!-- Chart Section -->
+<div class="chart-section">
+  <div class="chart-section-header">
+    <h3 class="section-title">Analytics</h3>
+    <div class="chart-tabs">
+      <button class="chart-tab active" data-chart="area">📈 Area</button>
+      <button class="chart-tab" data-chart="pie">🥧 Pie</button>
+      <button class="chart-tab" data-chart="histogram">📊 Histogram</button>
+      <button class="chart-tab" data-chart="doughnut">🍩 Doughnut</button>
+    </div>
+  </div>
+
+  <div class="chart-panels">
+    <div class="chart-panel active" id="panel-area">
+      <div class="chart-card full-width">
+        <div class="chart-label">Monthly Spending Trend</div>
+        <canvas id="areaChart" height="100"></canvas>
+      </div>
+    </div>
+
+    <div class="chart-panel" id="panel-pie">
+      <div class="charts-grid">
+        <div class="chart-card">
+          <div class="chart-label">Category Split (This Month)</div>
+          <canvas id="pieChart" height="260"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-label">Top Categories</div>
+          <div class="legend-list" id="pieLegend"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-panel" id="panel-histogram">
+      <div class="chart-card full-width">
+        <div class="chart-label">Spending by Category (Bar)</div>
+        <canvas id="histogramChart" height="100"></canvas>
+      </div>
+    </div>
+
+    <div class="chart-panel" id="panel-doughnut">
+      <div class="chart-card full-width" style="max-width:600px;margin:0 auto;">
+        <div class="chart-label">Category Doughnut</div>
+        <canvas id="doughnutChart" height="180"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Expenses -->
+<div class="card">
+  <div class="card-header">
+    <h3>Recent Expenses</h3>
+    <a href="{{ url_for('expenses.history') }}" class="link-subtle">View all →</a>
+  </div>
+  {% if recent %}
+  <table class="expense-table">
+    <thead>
+      <tr><th>Date</th><th>Title</th><th>Category</th><th>Amount</th></tr>
+    </thead>
+    <tbody>
+      {% for e in recent %}
+      <tr>
+        <td>{{ e.date.strftime('%d %b') }}</td>
+        <td>{{ e.title }}</td>
+        <td><span class="badge">{{ e.category }}</span></td>
+        <td class="amount">₹{{ "%.2f"|format(e.amount) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">No expenses yet. <a href="{{ url_for('expenses.add') }}">Add your first one!</a></div>
+  {% endif %}
+</div>
+
+<script>
+/* jshint ignore:start */
+/* eslint-disable */
+// @ts-nocheck
+const NEON = ['#b400ff','#00fff7','#00ff88','#ff2d6b','#ffea00','#ff6d00','#00b4ff','#ff00c8','#a3ff00','#ff4400'];
+const catLabels   = {{ cat_labels|safe }};
+const catAmounts  = {{ cat_amounts|safe }};
+const monthLabels  = {{ month_labels|safe }};
+const monthAmounts = {{ month_amounts|safe }};
+
+Chart.defaults.color = '#777';
+Chart.defaults.font.family = 'DM Sans';
+const gridOpts = { color: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.08)' };
+const tickOpts = { color: '#666' };
+
+// 1. AREA
+new Chart(document.getElementById('areaChart'), {
+  type: 'line',
+  data: {
+    labels: monthLabels,
+    datasets: [{
+      label: 'Spending ₹', data: monthAmounts,
+      borderColor: '#b400ff', backgroundColor: 'rgba(180,0,255,0.10)',
+      borderWidth: 2.5, pointBackgroundColor: '#b400ff',
+      pointBorderColor: '#000', pointBorderWidth: 2,
+      pointRadius: 6, pointHoverRadius: 9, tension: 0.45, fill: true
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { display: false },
+      tooltip: { backgroundColor:'#111', borderColor:'#b400ff', borderWidth:1, titleColor:'#b400ff', bodyColor:'#eee',
+        callbacks: { label: ctx => ` ₹${ctx.parsed.y.toFixed(2)}` } }
+    },
+    scales: {
+      y: { beginAtZero: true, grid: gridOpts, ticks: tickOpts },
+      x: { grid: { display: false }, ticks: tickOpts }
+    }
+  }
+});
+
+// 2. PIE
+const pieColors = NEON.slice(0, catLabels.length);
+new Chart(document.getElementById('pieChart'), {
+  type: 'pie',
+  data: {
+    labels: catLabels,
+    datasets: [{ data: catAmounts,
+      backgroundColor: pieColors.map(c => c+'cc'), borderColor: pieColors,
+      borderWidth: 2, hoverOffset: 12 }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { display: false },
+      tooltip: { backgroundColor:'#111', borderColor:'#00fff7', borderWidth:1, titleColor:'#00fff7', bodyColor:'#eee',
+        callbacks: { label: ctx => {
+          const total = catAmounts.reduce((a,b)=>a+b,0);
+          return ` ₹${ctx.parsed.toFixed(2)} (${((ctx.parsed/total)*100).toFixed(1)}%)`;
+        }}
+      }
+    }
+  }
+});
+
+const legendEl = document.getElementById('pieLegend');
+const pieTotal = catAmounts.reduce((a,b)=>a+b,0);
+catLabels.forEach((label, i) => {
+  const pct = pieTotal > 0 ? ((catAmounts[i]/pieTotal)*100).toFixed(1) : 0;
+  legendEl.innerHTML += `<div class="legend-item">
+    <span class="legend-dot" style="background:${pieColors[i]};box-shadow:0 0 8px ${pieColors[i]}"></span>
+    <span class="legend-name">${label}</span>
+    <span class="legend-pct">${pct}%</span>
+    <span class="legend-amt">₹${(catAmounts[i]||0).toFixed(2)}</span>
+  </div>`;
+});
+
+// 3. HISTOGRAM
+new Chart(document.getElementById('histogramChart'), {
+  type: 'bar',
+  data: {
+    labels: catLabels,
+    datasets: [{
+      label: 'Amount ₹', data: catAmounts,
+      backgroundColor: NEON.slice(0,catLabels.length).map(c=>c+'44'),
+      borderColor: NEON.slice(0,catLabels.length),
+      borderWidth: 2, borderRadius: 6,
+      hoverBackgroundColor: NEON.slice(0,catLabels.length).map(c=>c+'99')
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { display: false },
+      tooltip: { backgroundColor:'#111', borderColor:'#00ff88', borderWidth:1, titleColor:'#00ff88', bodyColor:'#eee',
+        callbacks: { label: ctx => ` ₹${ctx.parsed.y.toFixed(2)}` } }
+    },
+    scales: {
+      y: { beginAtZero: true, grid: gridOpts, ticks: tickOpts },
+      x: { grid: { display: false }, ticks: { ...tickOpts, maxRotation: 30 } }
+    }
+  }
+});
+
+// 4. DOUGHNUT
+new Chart(document.getElementById('doughnutChart'), {
+  type: 'doughnut',
+  data: {
+    labels: catLabels,
+    datasets: [{
+      data: catAmounts,
+      backgroundColor: NEON.slice(0,catLabels.length).map(c=>c+'99'),
+      borderColor: NEON.slice(0,catLabels.length),
+      borderWidth: 2, hoverOffset: 14
+    }]
+  },
+  options: {
+    cutout: '62%', responsive: true,
+    plugins: {
+      legend: { position:'right', labels:{ color:'#aaa', font:{family:'DM Sans',size:12}, padding:16, boxWidth:14 } },
+      tooltip: { backgroundColor:'#111', borderColor:'#ff2d6b', borderWidth:1, titleColor:'#ff2d6b', bodyColor:'#eee',
+        callbacks: { label: ctx => ` ₹${ctx.parsed.toFixed(2)}` } }
+    }
+  }
+});
+
+// Tab switcher
+document.querySelectorAll('.chart-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.chart-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.chart-panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.chart).classList.add('active');
+  });
+});
+</script>
+{% endblock %}
